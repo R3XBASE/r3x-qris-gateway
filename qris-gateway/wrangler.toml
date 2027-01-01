@@ -9,7 +9,7 @@ command = "sh cf-build.sh"
 [[d1_databases]]
 binding = "DB"
 database_name = "r3x-qris"
-database_id = "00000000-0000-0000-0000-000000000000"
+database_id = "4615f89e-f2ea-4557-b68a-f893d50c77d4"
 migrations_dir = "migrations"
 
 [triggers]
