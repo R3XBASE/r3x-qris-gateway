@@ -1,0 +1,22 @@
+# secrets / signing
+qris-gateway/android/release.keystore
+qris-gateway/android/keystore-base64.txt
+*.keystore
+keystore-base64.txt
+
+# rust
+target/
+**/*.rs.bk
+
+# node
+node_modules/
+
+# env
+.env
+.env.*
+!.env.example
+
+# os/editor
+.DS_Store
+*.swp
+*.swo

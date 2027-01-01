@@ -1,0 +1,211 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dokumentasi R3X QRIS</title><style>:root{color-scheme:light dark}body{font:15px/1.55 system-ui,sans-serif;max-width:760px;margin:auto;padding:16px;overflow-wrap:anywhere}pre{overflow-x:auto;padding:12px;border:1px solid #8886;border-radius:8px;overflow-wrap:normal}table{border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #8886;padding:6px 8px;text-align:left}</style><a href="/">Dashboard</a><h1>R3X QRIS Gateway</h1>
+<p>QRIS statis merchant diubah jadi QRIS dinamis bernominal unik. Lunas terdeteksi dari notifikasi aplikasi merchant.</p>
+<p>Alur: toko membuat invoice → pembeli scan di <code>pay_url</code> → HP meneruskan notifikasi → gateway menandai lunas → webhook ke toko.</p>
+<p>Halaman ini juga tersedia di <code>/docs</code>.</p>
+<h2>Mulai pakai (3 langkah)</h2>
+<ol>
+<li>Buka web gateway, isi email dan password, klik <strong>Daftar</strong>.</li>
+<li>Unggah foto QRIS statis merchant.</li>
+<li>Pasang aplikasi listener di HP yang ada aplikasi merchantnya: isi URL dan kunci perangkat dari dashboard, pilih aplikasi merchant, izinkan akses notifikasi, matikan optimasi baterai. Salin package ke dashboard, klik Simpan.</li>
+</ol>
+<p>Selesai. Tanpa coding: isi nominal di <strong>Buat link bayar</strong>, kirim link ke pembeli.
+Tes dulu dengan nominal kecil; notifikasi harus bertanda <code>COCOK</code>.</p>
+<p>Belum ada reset password dan verifikasi email, jadi simpan password baik-baik.
+Batas: 200 invoice per akun per 24 jam.</p>
+<h2>Deploy (khusus pemilik gateway): Cloudflare dari GitHub</h2>
+<ol>
+<li>Push folder <code>qris-gateway/</code> dan <code>.github/workflows/build-apk.yml</code> ke repo GitHub.</li>
+<li>Cloudflare &gt; Storage &amp; Databases &gt; D1 &gt; Create, nama <code>r3x-qris</code>. Salin Database ID ke <code>database_id</code> di <code>qris-gateway/wrangler.toml</code>, commit.</li>
+<li>Cloudflare &gt; My Profile &gt; API Tokens: buat token dari template <strong>Edit Cloudflare Workers</strong>, tambahkan izin Account &gt; D1 &gt; Edit.</li>
+<li>Workers &amp; Pages &gt; Create &gt; Import a repository, pilih repo, lalu isi:</li>
+</ol>
+<table>
+<thead>
+<tr>
+<th>Pengaturan</th>
+<th>Nilai</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>Project name</td>
+<td><code>r3x-qris</code></td>
+</tr>
+<tr>
+<td>Root directory</td>
+<td><code>qris-gateway</code></td>
+</tr>
+<tr>
+<td>Build command</td>
+<td>kosongkan</td>
+</tr>
+<tr>
+<td>Deploy command</td>
+<td><code>npx wrangler@4.177.0 d1 migrations apply DB --remote -c wrangler.toml &amp;&amp; npx wrangler@4.177.0 deploy -c wrangler.toml</code></td>
+</tr>
+<tr>
+<td>API token</td>
+<td>token dari langkah 3</td>
+</tr>
+</tbody>
+</table>
+<ol>
+<li>Setelah deploy pertama: Worker &gt; Settings &gt; Variables and Secrets &gt; Add, tipe <strong>Secret</strong>, nama <code>AUTH_PEPPER</code>, isi teks acak minimal 32 karakter. Jangan pernah diganti, semua password jadi tidak berlaku.</li>
+<li>APK: di GitHub buat secret <code>QRIS_KEYSTORE_B64</code> (isi <code>android/keystore-base64.txt</code>), jalankan <strong>Build QRIS listener APK</strong>.</li>
+</ol>
+<p>Kuota Workers Free dipakai bersama semua akun: 100.000 request per hari. Tiap HP aktif memakai sekitar 300 per hari, halaman bayar dan dashboard menambah lagi.</p>
+<h2>5. API</h2>
+<p>Semua body berupa JSON. Error berbentuk <code>{"ok":false,"error":"..."}</code>.</p>
+<h3>POST /api/v1/invoices</h3>
+<p>Header: <code>Authorization: Bearer &lt;API key dari dashboard&gt;</code></p>
+<table>
+<thead>
+<tr>
+<th>Field</th>
+<th>Wajib</th>
+<th>Aturan</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>order_ref</code></td>
+<td>ya</td>
+<td>1–80 karakter, unik per pesanan</td>
+</tr>
+<tr>
+<td><code>amount</code></td>
+<td>ya</td>
+<td>1–9999000 rupiah</td>
+</tr>
+<tr>
+<td><code>provider</code></td>
+<td>tidak</td>
+<td><code>dana</code>, <code>gopay</code>, <code>shopeepay</code>, <code>lainnya</code>; kosong = provider pertama menurut abjad</td>
+</tr>
+<tr>
+<td><code>callback_url</code></td>
+<td>tidak</td>
+<td>https, maksimal 300 karakter</td>
+</tr>
+</tbody>
+</table>
+<pre><code>curl -X POST $URL/api/v1/invoices \
+  -H "Authorization: Bearer $API_KEY" -H "Content-Type: application/json" \
+  -d '{"order_ref":"INV-1","amount":15000,"provider":"dana","callback_url":"https://toko.example/api/paid"}'
+</code></pre>
+<p>Respons 200:</p>
+<pre><code>{"ok":true,"id":"&lt;32 hex&gt;","order_ref":"INV-1","provider":"dana","amount":15000,"total":15123,
+ "status":"open","expires_at":1798790400,"paid_at":null,"qris":"000201...","pay_url":"https://.../pay/&lt;id&gt;"}
+</code></pre>
+<p><code>total</code> = <code>amount</code> + 1..999, dan itu yang harus dibayar. Waktu dalam detik Unix. <code>order_ref</code> yang sama mengembalikan invoice lama, termasuk jika sudah kedaluwarsa, jadi pesanan baru butuh <code>order_ref</code> baru.</p>
+<table>
+<thead>
+<tr>
+<th>Kode</th>
+<th>Arti</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td>400</td>
+<td>input tidak valid</td>
+</tr>
+<tr>
+<td>401</td>
+<td>API_KEY salah</td>
+</tr>
+<tr>
+<td>409</td>
+<td><code>order_ref</code> sudah dipakai dengan nominal lain</td>
+</tr>
+<tr>
+<td>422</td>
+<td>merchant belum diatur atau QRIS bermasalah</td>
+</tr>
+<tr>
+<td>429</td>
+<td>batas 200 invoice per 24 jam</td>
+</tr>
+<tr>
+<td>503</td>
+<td>kode unik penuh, coba lagi</td>
+</tr>
+</tbody>
+</table>
+<h3>GET /api/status/{id}</h3>
+<p>Tanpa auth; <code>id</code> invoice berfungsi sebagai kunci. Respons: <code>{"status":"open|paid|expired","expires_at":...,"now":...}</code>. 404 jika tidak ada.</p>
+<h3>GET /pay/{id}</h3>
+<p>Halaman bayar berisi QR, nominal, dan hitung mundur.</p>
+<h3>Webhook (gateway → toko)</h3>
+<p>Dikirim ke <code>callback_url</code> setelah lunas:</p>
+<pre><code>{"event":"invoice.paid","id":"...","order_ref":"INV-1","amount":15000,"total":15123,"paid_at":1798790000}
+</code></pre>
+<p>Header: <code>X-R3X-Timestamp</code> dan <code>X-R3X-Signature = hex(HMAC_SHA256(webhook secret akunmu, timestamp + "." + body))</code>.
+Balas 2xx. Kalau gagal, dikirim ulang dengan jeda berlipat (30 detik, 60, 120, ...) sampai total 8 percobaan. Proses harus idempoten per <code>order_ref</code>.</p>
+<h3>API listener (dipakai APK)</h3>
+<p>Header: <code>X-R3X-Timestamp</code> (selisih maksimal 5 menit) dan <code>X-R3X-Signature = hex(HMAC_SHA256(kunci perangkat, timestamp + "." + body))</code>. Body maksimal 4096 byte.</p>
+<ul>
+<li><code>POST /api/listener/notify</code> dengan <code>{"event_id","package","title","text","posted_at"}</code>. Respons <code>{"ok":true,"matched":true|false}</code>.</li>
+<li><code>POST /api/listener/ping</code> dengan <code>{}</code>. Respons <code>{"ok":true}</code>.</li>
+</ul>
+<p>Header <code>X-R3X-Device</code> berisi bagian kunci perangkat sebelum titik. Error: 400 body salah, 401 signature atau jam salah.</p>
+<h2>6. Pasang di web sendiri</h2>
+<p>Server kamu cukup melakukan dua hal. Contoh PHP:</p>
+<pre><code class="language-php">// buat tagihan lalu arahkan pembeli
+$c = curl_init(&quot;https://GATEWAY/api/v1/invoices&quot;);
+curl_setopt_array($c, [CURLOPT_RETURNTRANSFER =&gt; true, CURLOPT_POST =&gt; true,
+  CURLOPT_HTTPHEADER =&gt; [&quot;Authorization: Bearer API_KEY&quot;, &quot;Content-Type: application/json&quot;],
+  CURLOPT_POSTFIELDS =&gt; json_encode([&quot;order_ref&quot; =&gt; $orderId, &quot;amount&quot; =&gt; $harga,
+    &quot;callback_url&quot; =&gt; &quot;https://webkamu.com/paid.php&quot;])]);
+$inv = json_decode(curl_exec($c), true);
+header(&quot;Location: &quot; . $inv[&quot;pay_url&quot;]);
+</code></pre>
+<pre><code class="language-php">// paid.php
+$body = file_get_contents(&quot;php://input&quot;);
+$ts = $_SERVER[&quot;HTTP_X_R3X_TIMESTAMP&quot;] ?? &quot;0&quot;;
+$sig = hash_hmac(&quot;sha256&quot;, &quot;$ts.$body&quot;, &quot;WEBHOOK_SECRET&quot;);
+if (abs(time() - (int)$ts) &gt; 300 || !hash_equals($sig, $_SERVER[&quot;HTTP_X_R3X_SIGNATURE&quot;] ?? &quot;&quot;)) { http_response_code(401); exit; }
+$e = json_decode($body, true);
+// tandai pesanan $e[&quot;order_ref&quot;] lunas (sekali saja), cek $e[&quot;amount&quot;] sama dengan harga pesanan
+echo &quot;ok&quot;;
+</code></pre>
+<p>Web di Cloudflare Workers: pakai pola yang sama dengan <code>fetch</code>, verifikasi dengan <code>crypto.subtle</code>, dan tambahkan flag <code>global_fetch_strictly_public</code>.</p>
+<h2>7. Masalah umum</h2>
+<table>
+<thead>
+<tr>
+<th>Gejala</th>
+<th>Cek</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code>HTTP 401</code> di HP</td>
+<td>kunci perangkat benar? Jam HP otomatis?</td>
+</tr>
+<tr>
+<td>Listener OFFLINE</td>
+<td>akses notifikasi aktif, optimasi baterai mati, internet</td>
+</tr>
+<tr>
+<td><code>diabaikan</code></td>
+<td>sesuaikan <code>parse_amount</code> di <code>src/core.rs</code>, tambahkan teks asli ke test</td>
+</tr>
+<tr>
+<td><code>tidak cocok</code></td>
+<td>pembeli membayar nominal lain, atau invoice sudah lewat</td>
+</tr>
+<tr>
+<td>Webhook belum terkirim</td>
+<td><code>callback_url</code> https dan membalas 2xx; flag <code>global_fetch_strictly_public</code></td>
+</tr>
+</tbody>
+</table>
+<p>Notifikasi yang dikirim aplikasi setelah <code>expires_at</code> tidak dicocokkan; periksa mutasi merchant dan proses manual.</p>
+<h2>8. Tes lokal</h2>
+<pre><code>cargo test
+# .dev.vars: AUTH_PEPPER=local-pepper-0000000000
+wrangler d1 migrations apply DB --local -c wrangler.toml
+wrangler dev -c wrangler.toml --test-scheduled
+node e2e.mjs
+</code></pre></html>

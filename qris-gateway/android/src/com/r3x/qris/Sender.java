@@ -1,0 +1,108 @@
+// Java 8, Android 8+: persisted, signed, retrying delivery of payment notifications.
+package com.r3x.qris;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.nio.charset.StandardCharsets;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+final class Sender {
+    static final ScheduledExecutorService IO = Executors.newSingleThreadScheduledExecutor();
+
+    static SharedPreferences prefs(Context c) {
+        return c.getSharedPreferences("cfg", Context.MODE_PRIVATE);
+    }
+
+    static String hex(byte[] bytes) {
+        StringBuilder out = new StringBuilder();
+        for (byte b : bytes) out.append(String.format("%02x", b & 0xff));
+        return out.toString();
+    }
+
+    static int post(Context c, String path, String body) throws Exception {
+        String base = prefs(c).getString("url", "");
+        String secret = prefs(c).getString("secret", "");
+        if (!base.startsWith("https://") || secret.isEmpty()) throw new IllegalStateException("URL/secret belum diisi");
+        String ts = String.valueOf(System.currentTimeMillis() / 1000);
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        String signature = hex(mac.doFinal((ts + "." + body).getBytes(StandardCharsets.UTF_8)));
+        HttpURLConnection h = (HttpURLConnection) new URL(base + path).openConnection();
+        try {
+            h.setConnectTimeout(15000);
+            h.setReadTimeout(15000);
+            h.setInstanceFollowRedirects(false);
+            h.setRequestMethod("POST");
+            h.setDoOutput(true);
+            h.setRequestProperty("Content-Type", "application/json");
+            h.setRequestProperty("X-R3X-Device", secret.split("\\.")[0]);
+            h.setRequestProperty("X-R3X-Timestamp", ts);
+            h.setRequestProperty("X-R3X-Signature", signature);
+            try (OutputStream o = h.getOutputStream()) {
+                o.write(body.getBytes(StandardCharsets.UTF_8));
+            }
+            return h.getResponseCode();
+        } finally {
+            h.disconnect();
+        }
+    }
+
+    static synchronized void enqueue(Context c, JSONObject event) {
+        try {
+            JSONArray q = new JSONArray(prefs(c).getString("queue", "[]"));
+            for (int i = 0; i < q.length(); i++) {
+                if (q.getJSONObject(i).getString("event_id").equals(event.getString("event_id"))) return;
+            }
+            q.put(event);
+            while (q.length() > 200) q.remove(0);
+            prefs(c).edit().putString("queue", q.toString()).commit();
+        } catch (Exception e) {
+            status(c, "antrian rusak: " + e.getMessage());
+        }
+    }
+
+    private static synchronized JSONObject head(Context c) throws Exception {
+        return new JSONArray(prefs(c).getString("queue", "[]")).optJSONObject(0);
+    }
+
+    private static synchronized void pop(Context c) throws Exception {
+        JSONArray q = new JSONArray(prefs(c).getString("queue", "[]"));
+        q.remove(0);
+        prefs(c).edit().putString("queue", q.toString()).commit();
+    }
+
+    static void status(Context c, String message) {
+        prefs(c).edit().putString("status", new java.util.Date() + "\n" + message).apply();
+    }
+
+    /** Call on IO only. Keeps an event until the server has accepted or rejected it as malformed. */
+    static void flush(Context c) {
+        flush(c, false);
+    }
+
+    static void flush(Context c, boolean forcePing) {
+        try {
+            for (JSONObject e = head(c); e != null; e = head(c)) {
+                int code = post(c, "/api/listener/notify", e.toString());
+                status(c, "kirim notifikasi: HTTP " + code);
+                if (code != 200 && code != 400) return;
+                pop(c);
+            }
+            long now = System.currentTimeMillis();
+            if (!forcePing && now - prefs(c).getLong("ping", 0) < 290000) return;
+            int code = post(c, "/api/listener/ping", "{}");
+            if (code == 200) prefs(c).edit().putLong("ping", now).apply();
+            status(c, "ping: HTTP " + code);
+        } catch (Exception e) {
+            status(c, "gagal: " + e.getMessage());
+        }
+    }
+}

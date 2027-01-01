@@ -1,0 +1,47 @@
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>R3X QRIS</title>
+<style>
+:root{--bg:#f3f5f4;--card:#fff;--ink:#10201b;--mute:#5d6f68;--line:#d8e0dc;--go:#0a7a52;--bad:#b3261e;color-scheme:light dark}
+@media(prefers-color-scheme:dark){:root{--bg:#0f1614;--card:#17211e;--ink:#e6efeb;--mute:#93a69e;--line:#2a3833;--go:#3ccf94;--bad:#ff8a80}}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 system-ui,sans-serif;max-width:760px;margin:auto;padding:16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:12px 0}
+input,select,textarea,button{font:inherit;color:inherit;background:transparent;border:1px solid var(--line);border-radius:8px;padding:9px;width:100%;box-sizing:border-box;margin:4px 0}
+button{background:var(--go);color:var(--card);border:0;font-weight:600}
+.row{border-top:1px solid var(--line);padding:8px 0;overflow-wrap:anywhere}small{color:var(--mute)}#live{font-weight:700}
+</style>
+<h1>R3X QRIS</h1><p>Terima pembayaran QRIS otomatis. <a href="/docs">Cara pakai dan API</a></p>
+<section id="login"><input id="email" type="email" placeholder="Email" autocomplete="username"><input id="pass" type="password" placeholder="Password (minimal 8 karakter)" autocomplete="current-password"><button id="signin">Masuk</button><button id="signup">Daftar</button><small id="authmsg"></small></section>
+<main id="app" hidden>
+<section><div id="live"></div><small id="who"></small><button id="logout">Keluar</button></section>
+<section><h2>1. Unggah QRIS</h2><select id="provider"><option>dana</option><option>gopay</option><option>shopeepay</option><option>lainnya</option></select>
+<label>Foto QRIS statis<input id="file" type="file" accept="image/*"></label><textarea id="qris" rows="3" placeholder="atau tempel teks QRIS"></textarea>
+<input id="package" placeholder="Package aplikasi merchant (dari aplikasi listener)"><button id="save">Simpan</button><small id="msg"></small><div id="merchants"></div></section>
+<section><h2>2. Hubungkan HP</h2><p>Di aplikasi listener isi URL <code id="base"></code> dan kunci perangkat:</p><input id="device" readonly></section>
+<section><h2>Buat link bayar (tanpa coding)</h2><input id="amount" type="number" min="1" placeholder="Nominal, contoh 15000"><input id="ref" placeholder="Catatan/nomor pesanan (opsional)"><button id="bill">Buat link</button><input id="link" readonly hidden></section>
+<section><h2>Integrasi web</h2><p>API key hanya tampil saat dibuat. Simpan di server, jangan di browser.</p><input id="apikey" readonly placeholder="klik tombol untuk key baru"><button id="newkey">Buat API key baru (key lama mati)</button>
+<p>Webhook secret:</p><input id="hook" readonly><pre id="snippet" style="overflow:auto"></pre></section>
+<section><h2>Invoice</h2><div id="invoices"></div></section><section><h2>Notifikasi masuk</h2><div id="events"></div></section></main>
+<script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.js"></script>
+<script>
+const $=id=>document.getElementById(id);
+async function api(path,method="GET",body){const r=await fetch(path,{method,headers:{"X-R3X":"1","Content-Type":"application/json"},body:body&&JSON.stringify(body)});const j=await r.json();if(!r.ok)throw Object.assign(new Error(j.error),{status:r.status});return j}
+async function derive(email,pass){const e=new TextEncoder();const k=await crypto.subtle.importKey("raw",e.encode(pass),"PBKDF2",false,["deriveBits"]);const bits=await crypto.subtle.deriveBits({name:"PBKDF2",hash:"SHA-256",salt:e.encode("r3xqris:"+email),iterations:600000},k,256);return[...new Uint8Array(bits)].map(b=>b.toString(16).padStart(2,"0")).join("")}
+async function auth(kind){const email=$("email").value.trim().toLowerCase(),pass=$("pass").value;if(pass.length<8){$("authmsg").textContent="Password minimal 8 karakter";return}$("authmsg").textContent="Memproses...";
+try{const j=await api("/api/auth/"+kind,"POST",{email,key:await derive(email,pass)});$("pass").value="";$("authmsg").textContent="";if(j.api_key)$("apikey").value=j.api_key;load()}catch(e){$("authmsg").textContent=e.message}}
+function list(id,rows,fmt){$(id).replaceChildren(...rows.map(x=>{const d=document.createElement("div");d.className="row";d.textContent=fmt(x);return d}))}
+async function load(){try{const o=await api("/api/me");$("login").hidden=true;$("app").hidden=false;
+const age=o.me.last_seen?o.now-o.me.last_seen:null;$("live").textContent=age===null?"HP belum terhubung":age<900?"HP online":"HP OFFLINE sejak "+Math.round(age/60)+" menit";$("live").style.color=age!==null&&age<900?"var(--go)":"var(--bad)";
+$("who").textContent=o.me.email;$("device").value=o.me.device_secret;$("hook").value=o.me.webhook_secret;$("base").textContent=location.origin;
+$("snippet").textContent=`curl -X POST ${location.origin}/api/v1/invoices \\\n -H "Authorization: Bearer API_KEY" -H "Content-Type: application/json" \\\n -d '{"order_ref":"INV-1","amount":15000}'`;
+list("merchants",o.merchants,m=>m.provider+" | "+(m.package||"package belum diisi"));
+list("invoices",o.invoices,i=>i.order_ref+" | Rp"+i.total.toLocaleString("id-ID")+" | "+(i.status==="open"&&o.now>i.expires_at?"expired":i.status));
+list("events",o.events,e=>(e.invoice_id?"COCOK ":e.amount?"tidak cocok ":"diabaikan ")+"["+e.package+"] "+e.body)}
+catch(e){if(e.status===401){$("login").hidden=false;$("app").hidden=true}else $("authmsg").textContent=e.message}}
+function on(id,fn){$(id).onclick=async()=>{try{await fn()}catch(e){alert(e.message)}}}
+on("signin",()=>auth("login"));on("signup",()=>auth("register"));
+on("logout",async()=>{await api("/api/me/logout","POST");location.reload()});
+on("save",async()=>{await api("/api/me/merchant","PUT",{provider:$("provider").value,qris:$("qris").value,package:$("package").value});$("msg").textContent="Tersimpan";load()});
+on("bill",async()=>{const j=await api("/api/me/invoices","POST",{order_ref:$("ref").value.trim()||"LINK-"+Date.now(),amount:Number($("amount").value)});$("link").hidden=false;$("link").value=j.pay_url;load()});
+on("newkey",async()=>{if(confirm("Key lama langsung mati. Lanjut?"))$("apikey").value=(await api("/api/me/apikey","POST")).api_key});
+$("file").onchange=async e=>{const img=await createImageBitmap(e.target.files[0]);const s=Math.min(1,1200/Math.max(img.width,img.height));const c=document.createElement("canvas");c.width=img.width*s;c.height=img.height*s;const g=c.getContext("2d");g.drawImage(img,0,0,c.width,c.height);const q=jsQR(g.getImageData(0,0,c.width,c.height).data,c.width,c.height);$("qris").value=q?q.data:"";$("msg").textContent=q?"QR terbaca":"QR tidak terbaca, crop lebih dekat"};
+load();setInterval(()=>{if(!$("app").hidden)load()},30000);
+</script></html>

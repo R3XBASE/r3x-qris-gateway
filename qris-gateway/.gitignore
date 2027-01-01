@@ -1,0 +1,8 @@
+build/
+target/
+.wrangler/
+.dev.vars
+android/out/
+*.keystore
+*.idsig
+android/keystore-base64.txt
