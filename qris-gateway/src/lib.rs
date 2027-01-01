@@ -3,12 +3,14 @@ pub mod core;
 mod account;
 
 use serde::{Deserialize, Serialize};
+use std::sync::atomic::{AtomicBool, Ordering};
 use serde_json::{json, Value};
 use worker::wasm_bindgen::JsValue;
 use worker::*;
 
 const DAILY_MAX: f64 = 200.0;
-const TTL: i64 = 15 * 60;
+const CODES: i64 = 100; // unique code 1..=CODES added to the amount
+const TTL: i64 = 10 * 60;
 const GRACE: i64 = 10 * 60; // late notifications still match; the total stays reserved
 const SKEW: i64 = 300;
 const HOOK_MAX: i64 = 8;
@@ -123,10 +125,20 @@ pub(crate) async fn create_invoice(mut req: Request, env: &Env, origin: &str, us
     let mut raw = [0u8; 16];
     getrandom::getrandom(&mut raw).map_err(|_| Error::RustError("rng".into()))?;
     let id = hex::encode(raw);
-    let start = i64::from(u16::from_le_bytes([raw[0], raw[1]]) % 999);
     let t = now();
-    for step in 0..25 {
-        let total = input.amount + 1 + (start + step * 41) % 999;
+    for attempt in 0..3usize {
+        let taken = db
+            .prepare("SELECT total FROM invoices WHERE user_id=?1 AND status='open' AND total>?2 AND total<=?3")
+            .bind(&[s(user), n(input.amount), n(input.amount + CODES)])?
+            .all()
+            .await?
+            .results::<Value>()?;
+        let taken: Vec<i64> = taken.iter().filter_map(|r| r["total"].as_f64()).map(|v| v as i64).collect();
+        let free: Vec<i64> = (input.amount + 1..=input.amount + CODES).filter(|v| !taken.contains(v)).collect();
+        if free.is_empty() {
+            break;
+        }
+        let total = free[(usize::from(u16::from_le_bytes([raw[0], raw[1]])) + attempt) % free.len()];
         let qris = match core::make_dynamic(&m.qris, total as u64) {
             Ok(q) => q,
             Err(e) => return fail(422, e),
@@ -228,14 +240,44 @@ async fn listener(mut req: Request, env: &Env, ping: bool) -> Result<Response> {
 
 fn page(html: String) -> Result<Response> {
     let res = Response::from_html(html)?;
-    res.headers().set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline'; img-src 'self' blob: data:; frame-ancestors 'none'")?;
+    res.headers().set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; frame-ancestors 'none'")?;
     res.headers().set("Referrer-Policy", "no-referrer")?;
     res.headers().set("Cache-Control", "no-store")?;
     Ok(res)
 }
 
+/// Creates missing tables once per isolate, so a dashboard deploy needs no SQL step.
+async fn ensure_schema(env: &Env) -> Result<()> {
+    static READY: AtomicBool = AtomicBool::new(false);
+    if READY.load(Ordering::Relaxed) {
+        return Ok(());
+    }
+    let db = env.d1("DB")?;
+    let sql: String = include_str!("schema.sql").lines().filter(|l| !l.starts_with("--")).collect::<Vec<_>>().join("\n");
+    let statements = sql.split(';').map(str::trim).filter(|q| !q.is_empty()).map(|q| db.prepare(q)).collect();
+    db.batch(statements).await?;
+    READY.store(true, Ordering::Relaxed);
+    Ok(())
+}
+
 #[event(fetch)]
-async fn fetch(mut_req: Request, env: Env, _ctx: Context) -> Result<Response> {
+async fn fetch(req: Request, env: Env, _ctx: Context) -> Result<Response> {
+    let path = req.path();
+    let result = match path.starts_with("/api/") || path.starts_with("/pay/") {
+        true => match ensure_schema(&env).await {
+            Ok(()) => route(req, env).await,
+            Err(e) => Err(e),
+        },
+        false => route(req, env).await,
+    };
+    result.or_else(|e| {
+        // always answer in JSON, the cause goes to the Worker log
+        console_error!("{path}: {e}");
+        fail(500, "database/server error, cek binding D1 bernama DB dan log Worker")
+    })
+}
+
+async fn route(mut_req: Request, env: Env) -> Result<Response> {
     let url = mut_req.url()?;
     let (path, origin) = (url.path().to_string(), url.origin().ascii_serialization());
     let method = mut_req.method();
@@ -269,6 +311,7 @@ async fn fetch(mut_req: Request, env: Env, _ctx: Context) -> Result<Response> {
                 .build();
             return page(include_str!("../web/pay.html")
                 .replace("{{QR}}", &svg)
+                .replace("{{NAME}}", &core::html_escape(&core::merchant_name(&inv.qris)))
                 .replace("{{ID}}", &inv.id)
                 .replace("{{TOTAL}}", &inv.total.to_string()));
         }

@@ -79,8 +79,13 @@ final class Sender {
         prefs(c).edit().putString("queue", q.toString()).commit();
     }
 
-    static void status(Context c, String message) {
-        prefs(c).edit().putString("status", new java.util.Date() + "\n" + message).apply();
+    /** Newest first, last 30 lines. */
+    static synchronized void status(Context c, String message) {
+        String time = new java.text.SimpleDateFormat("dd/MM HH:mm:ss", java.util.Locale.US).format(new java.util.Date());
+        String[] old = prefs(c).getString("log", "").split("\n");
+        StringBuilder log = new StringBuilder(time + "  " + message);
+        for (int i = 0; i < old.length && i < 29; i++) if (!old[i].isEmpty()) log.append('\n').append(old[i]);
+        prefs(c).edit().putString("log", log.toString()).apply();
     }
 
     /** Call on IO only. Keeps an event until the server has accepted or rejected it as malformed. */
@@ -95,13 +100,15 @@ final class Sender {
                 status(c, "kirim notifikasi: HTTP " + code);
                 if (code != 200 && code != 400) return;
                 pop(c);
+                if (code == 200) prefs(c).edit().putInt("sent", prefs(c).getInt("sent", 0) + 1).apply();
             }
             long now = System.currentTimeMillis();
             if (!forcePing && now - prefs(c).getLong("ping", 0) < 290000) return;
             int code = post(c, "/api/listener/ping", "{}");
-            if (code == 200) prefs(c).edit().putLong("ping", now).apply();
+            prefs(c).edit().putLong("ping", code == 200 ? now : 0).putBoolean("online", code == 200).apply();
             status(c, "ping: HTTP " + code);
         } catch (Exception e) {
+            prefs(c).edit().putBoolean("online", false).apply();
             status(c, "gagal: " + e.getMessage());
         }
     }

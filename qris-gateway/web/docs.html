@@ -54,6 +54,7 @@ Batas: 200 invoice per akun per 24 jam.</p>
 <li>APK: di GitHub buat secret <code>QRIS_KEYSTORE_B64</code> (isi <code>android/keystore-base64.txt</code>), jalankan <strong>Build QRIS listener APK</strong>.</li>
 </ol>
 <p>Kuota Workers Free dipakai bersama semua akun: 100.000 request per hari. Tiap HP aktif memakai sekitar 300 per hari, halaman bayar dan dashboard menambah lagi.</p>
+<p>Tabel database dibuat otomatis saat request API pertama. Kalau token custom sulit dibuat, pakai token otomatis Cloudflare dan Deploy command <code>npx wrangler@4.177.0 deploy -c wrangler.toml</code>.</p>
 <h2>5. API</h2>
 <p>Semua body berupa JSON. Error berbentuk <code>{"ok":false,"error":"..."}</code>.</p>
 <h3>POST /api/v1/invoices</h3>
@@ -97,7 +98,7 @@ Batas: 200 invoice per akun per 24 jam.</p>
 <pre><code>{"ok":true,"id":"&lt;32 hex&gt;","order_ref":"INV-1","provider":"dana","amount":15000,"total":15123,
  "status":"open","expires_at":1798790400,"paid_at":null,"qris":"000201...","pay_url":"https://.../pay/&lt;id&gt;"}
 </code></pre>
-<p><code>total</code> = <code>amount</code> + 1..999, dan itu yang harus dibayar. Waktu dalam detik Unix. <code>order_ref</code> yang sama mengembalikan invoice lama, termasuk jika sudah kedaluwarsa, jadi pesanan baru butuh <code>order_ref</code> baru.</p>
+<p><code>total</code> = <code>amount</code> + 1..100, dan itu yang harus dibayar. Maksimal 100 invoice belum lunas dengan nominal sama per akun; selebihnya 503 sampai ada yang lunas atau kedaluwarsa (sekitar 20 menit). Waktu dalam detik Unix. <code>order_ref</code> yang sama mengembalikan invoice lama, termasuk jika sudah kedaluwarsa, jadi pesanan baru butuh <code>order_ref</code> baru.</p>
 <table>
 <thead>
 <tr>
@@ -205,7 +206,6 @@ echo &quot;ok&quot;;
 <h2>8. Tes lokal</h2>
 <pre><code>cargo test
 # .dev.vars: AUTH_PEPPER=local-pepper-0000000000
-wrangler d1 migrations apply DB --local -c wrangler.toml
 wrangler dev -c wrangler.toml --test-scheduled
 node e2e.mjs
 </code></pre></html>

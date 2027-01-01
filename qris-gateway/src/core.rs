@@ -96,6 +96,15 @@ pub fn parse_amount(text: &str) -> Option<u64> {
     }
 }
 
+/// Tag 59 of the payload, shown to the payer.
+pub fn merchant_name(qris: &str) -> String {
+    parse_tlv(qris).and_then(|t| t.iter().find(|x| x.0 == "59").map(|x| x.1.to_string())).unwrap_or_default()
+}
+
+pub fn html_escape(text: &str) -> String {
+    text.replace('&', "&amp;").replace('<', "&lt;").replace('>', "&gt;").replace('"', "&quot;")
+}
+
 pub fn sign(secret: &str, message: &str) -> String {
     let mut mac = Hmac::<Sha256>::new_from_slice(secret.as_bytes()).expect("hmac accepts any key");
     mac.update(message.as_bytes());
@@ -139,6 +148,12 @@ mod tests {
         assert_eq!(parse_amount("Transfer ke BUDI Rp15.000 berhasil diterima"), None);
         assert_eq!(parse_amount("Diterima Rp15.000. Saldo Rp90.000"), None);
         assert_eq!(parse_amount("Promo cashback Rp10.000"), None);
+    }
+
+    #[test]
+    fn name_and_escape() {
+        assert_eq!(merchant_name(&sample()), "TOKO");
+        assert_eq!(html_escape("<a&\">"), "&lt;a&amp;&quot;&gt;");
     }
 
     #[test]

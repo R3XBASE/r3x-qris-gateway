@@ -3,10 +3,11 @@
 set -eu
 cd "$(dirname "$0")"
 JAR=/usr/lib/android-sdk/platforms/android-23/android.jar
-rm -rf out && mkdir -p out/classes
-javac -source 8 -target 8 -bootclasspath "$JAR" -d out/classes src/com/r3x/qris/*.java
+rm -rf out && mkdir -p out/classes out/gen
+aapt package -f -m -J out/gen -M AndroidManifest.xml -S res -I "$JAR"
+javac -source 8 -target 8 -bootclasspath "$JAR" -d out/classes src/com/r3x/qris/*.java out/gen/com/r3x/qris/R.java
 dalvik-exchange --dex --min-sdk-version=26 --output="$PWD/out/classes.dex" out/classes
-aapt package -f -M AndroidManifest.xml -I "$JAR" -F out/unsigned.apk
+aapt package -f -M AndroidManifest.xml -S res -I "$JAR" -F out/unsigned.apk
 (cd out && aapt add unsigned.apk classes.dex >/dev/null)
 zipalign -f 4 out/unsigned.apk out/aligned.apk
 # keep release.keystore private; updates must be signed with the same key

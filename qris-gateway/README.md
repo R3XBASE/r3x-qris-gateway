@@ -38,6 +38,8 @@ Batas: 200 invoice per akun per 24 jam.
 
 Kuota Workers Free dipakai bersama semua akun: 100.000 request per hari. Tiap HP aktif memakai sekitar 300 per hari, halaman bayar dan dashboard menambah lagi.
 
+Tabel database dibuat otomatis saat request API pertama. Kalau token custom sulit dibuat, pakai token otomatis Cloudflare dan Deploy command `npx wrangler@4.177.0 deploy -c wrangler.toml`.
+
 ## 5. API
 
 Semua body berupa JSON. Error berbentuk `{"ok":false,"error":"..."}`.
@@ -62,7 +64,7 @@ Respons 200:
     {"ok":true,"id":"<32 hex>","order_ref":"INV-1","provider":"dana","amount":15000,"total":15123,
      "status":"open","expires_at":1798790400,"paid_at":null,"qris":"000201...","pay_url":"https://.../pay/<id>"}
 
-`total` = `amount` + 1..999, dan itu yang harus dibayar. Waktu dalam detik Unix. `order_ref` yang sama mengembalikan invoice lama, termasuk jika sudah kedaluwarsa, jadi pesanan baru butuh `order_ref` baru.
+`total` = `amount` + 1..100, dan itu yang harus dibayar. Maksimal 100 invoice belum lunas dengan nominal sama per akun; selebihnya 503 sampai ada yang lunas atau kedaluwarsa (sekitar 20 menit). Waktu dalam detik Unix. `order_ref` yang sama mengembalikan invoice lama, termasuk jika sudah kedaluwarsa, jadi pesanan baru butuh `order_ref` baru.
 
 | Kode | Arti |
 | --- | --- |
@@ -143,6 +145,5 @@ Notifikasi yang dikirim aplikasi setelah `expires_at` tidak dicocokkan; periksa 
 
     cargo test
     # .dev.vars: AUTH_PEPPER=local-pepper-0000000000
-    wrangler d1 migrations apply DB --local -c wrangler.toml
     wrangler dev -c wrangler.toml --test-scheduled
     node e2e.mjs

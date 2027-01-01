@@ -125,9 +125,11 @@ pub async fn handle(mut req: Request, env: &Env, path: &str, origin: &str) -> Re
         (Method::Get, "/api/me") => {
             let me = mine("SELECT email,device_secret,webhook_secret,last_seen FROM users WHERE id=?1")?.first::<Value>(None).await?;
             let merchants = mine("SELECT provider,package FROM merchants WHERE user_id=?1")?.all().await?.results::<Value>()?;
-            let invoices = mine("SELECT id,order_ref,total,status,expires_at,hook_done FROM invoices WHERE user_id=?1 ORDER BY created_at DESC LIMIT 30")?.all().await?.results::<Value>()?;
+            let invoices = mine("SELECT id,order_ref,provider,total,status,created_at,expires_at,hook_done FROM invoices WHERE user_id=?1 ORDER BY created_at DESC LIMIT 50")?.all().await?.results::<Value>()?;
             let events = mine("SELECT package,body,amount,invoice_id FROM events WHERE user_id=?1 ORDER BY received_at DESC LIMIT 20")?.all().await?.results::<Value>()?;
-            Response::from_json(&json!({ "ok": true, "me": me, "merchants": merchants, "invoices": invoices, "events": events, "now": now() }))
+            // days are counted in WIB (UTC+7)
+            let days = mine("SELECT CAST((paid_at+25200)/86400 AS INTEGER) AS day, SUM(total) AS sum, COUNT(*) AS count FROM invoices WHERE user_id=?1 AND status='paid' AND paid_at>CAST(strftime('%s','now') AS INTEGER)-691200 GROUP BY day")?.all().await?.results::<Value>()?;
+            Response::from_json(&json!({ "ok": true, "days": days, "me": me, "merchants": merchants, "invoices": invoices, "events": events, "now": now() }))
         }
         (Method::Put, "/api/me/merchant") => {
             let Ok(m) = req.json::<Merchant>().await else { return fail(400, "JSON tidak valid") };
