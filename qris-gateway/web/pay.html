@@ -1,17 +1,17 @@
 <!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Bayar dengan QRIS</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@500;700;800&display=swap">
 <style>
-*{box-sizing:border-box;margin:0}body{font:500 15px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;background:linear-gradient(#06362b 0 260px,#eef3f1 260px);color:#0c1f19;min-height:100vh;padding:24px 14px}
-main{max-width:390px;margin:auto}header{color:#eafff6;text-align:center;margin-bottom:16px}header b{font-size:20px;display:block}header span{opacity:.75;font-size:13px}
-.card{background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px #032a1f33}.top{padding:22px 22px 14px;text-align:center}
-.amt{font-size:38px;font-weight:800;letter-spacing:-1px;font-variant-numeric:tabular-nums}.amt i{font-style:normal;background:#ffe38a;border-radius:6px;padding:0 3px}
+*{box-sizing:border-box;margin:0}body{font:500 15px/1.5 "Plus Jakarta Sans",system-ui,sans-serif;background:linear-gradient(#2a23a8 0 260px,#eef1f6 260px);color:#0d1526;min-height:100vh;padding:24px 14px}
+main{max-width:390px;margin:auto}header{color:#fff;text-align:center;margin-bottom:16px}header b{font-size:20px;display:block}header span{opacity:.75;font-size:13px}
+.card{background:#fff;border-radius:24px;overflow:hidden;box-shadow:0 20px 50px #1a165533}.top{padding:22px 22px 14px;text-align:center}
+.amt{font-size:38px;font-weight:800;letter-spacing:-1px;font-variant-numeric:tabular-nums}.amt i{font-style:normal;background:#c9f45c;border-radius:6px;padding:0 3px}
 button{font:700 14px inherit;display:inline-flex;gap:8px;align-items:center;justify-content:center;border:1px solid #cfdcd6;background:#fff;color:inherit;border-radius:12px;padding:10px 14px;cursor:pointer}
 svg.ic{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.cut{border-top:2px dashed #dbe5e1;position:relative}.cut:before,.cut:after{content:"";position:absolute;top:-12px;width:22px;height:22px;border-radius:50%;background:#dfe9e5;left:-11px}.cut:after{left:auto;right:-11px}
+.cut{border-top:2px dashed #dde2ec;position:relative}.cut:before,.cut:after{content:"";position:absolute;top:-12px;width:22px;height:22px;border-radius:50%;background:#dde2ec;left:-11px}.cut:after{left:auto;right:-11px}
 .body{padding:20px;text-align:center}#qr svg{width:100%;max-width:290px;height:auto}
-.bar{height:6px;background:#e4ece9;border-radius:9px;overflow:hidden;margin:14px 0 8px}.bar div{height:100%;background:#0d9b6c;width:100%;transition:width 1s linear}
+.bar{height:6px;background:#e4ece9;border-radius:9px;overflow:hidden;margin:14px 0 8px}.bar div{height:100%;background:#3f37d6;width:100%;transition:width 1s linear}
 #state{font-weight:700}.done{padding:34px 20px;text-align:center}.done svg{width:86px;height:86px;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-ol{margin:18px 6px;padding-left:20px;color:#47605700;color:#476057;font-size:13px}[hidden]{display:none!important}
+ol{margin:18px 6px;padding-left:20px;color:#5a657a00;color:#5a657a;font-size:13px}[hidden]{display:none!important}
 </style>
 <main><header><b>{{NAME}}</b><span>Pembayaran QRIS</span></header>
 <div class="card" id="pay"><div class="top"><p>Bayar tepat sejumlah</p><div class="amt" id="amt" data-v="{{TOTAL}}"></div>
@@ -25,7 +25,7 @@ const $=i=>document.getElementById(i),total=Number($("amt").dataset.v),fmt=total
 $("amt").innerHTML="Rp"+fmt.slice(0,-2)+"<i>"+fmt.slice(-2)+"</i>";
 $("copy").onclick=async()=>{await navigator.clipboard.writeText(String(total));$("copytext").textContent="Tersalin"};
 $("save").onclick=()=>{const svg=new XMLSerializer().serializeToString($("qr").querySelector("svg")),img=new Image();img.onload=()=>{const c=document.createElement("canvas");c.width=c.height=900;const g=c.getContext("2d");g.fillStyle="#fff";g.fillRect(0,0,900,900);g.drawImage(img,40,40,820,820);const a=document.createElement("a");a.href=c.toDataURL();a.download="qris-"+total+".png";a.click()};img.src="data:image/svg+xml,"+encodeURIComponent(svg)};
-function finish(ok){$("pay").hidden=$("steps").hidden=true;$("done").hidden=false;$("icon").style.stroke=ok?"#0d9b6c":"#b3462a";$("icon").innerHTML='<circle cx="12" cy="12" r="10"/>'+(ok?'<path d="m7 12 3.5 3.5L17 9"/>':'<path d="M12 7v6l3 2"/>');$("title").textContent=ok?"Pembayaran berhasil":"Waktu habis";$("sub").textContent=ok?"Rp"+fmt+" sudah diterima.":"Jangan bayar QR ini. Buat pesanan baru."}
+function finish(ok){$("pay").hidden=$("steps").hidden=true;$("done").hidden=false;$("icon").style.stroke=ok?"#3f37d6":"#b3462a";$("icon").innerHTML='<circle cx="12" cy="12" r="10"/>'+(ok?'<path d="m7 12 3.5 3.5L17 9"/>':'<path d="M12 7v6l3 2"/>');$("title").textContent=ok?"Pembayaran berhasil":"Waktu habis";$("sub").textContent=ok?"Rp"+fmt+" sudah diterima.":"Jangan bayar QR ini. Buat pesanan baru."}
 let left=null;function tick(){if(left===null)return;left=Math.max(0,left-1);$("state").textContent="Menunggu pembayaran "+Math.floor(left/60)+":"+String(left%60).padStart(2,"0");$("bar").style.width=Math.min(100,left/6)+"%"}
 async function poll(){try{const j=await(await fetch("/api/status/{{ID}}")).json();if(j.status!=="open")return finish(j.status==="paid");left=j.expires_at-j.now+1;tick()}catch(e){}setTimeout(poll,4000)}
 setInterval(tick,1000);poll();

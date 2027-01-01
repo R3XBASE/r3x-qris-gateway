@@ -218,7 +218,7 @@ async fn listener(mut req: Request, env: &Env, ping: bool) -> Result<Response> {
         .bind(&[s(&note.event_id), s(&note.package), s(&text), amount.map_or(JsValue::NULL, n), n(note.posted_at), n(now()), s(&user)])?
         .run()
         .await?;
-    let providers: Vec<&Merchant> = merchants.iter().filter(|m| m.package == note.package).collect();
+    let providers: Vec<&Merchant> = merchants.iter().filter(|m| (m.package.is_empty() || m.package == note.package)).collect();
     let (Some(total), false) = (amount, providers.is_empty()) else {
         return Response::from_json(&json!({ "ok": true, "matched": false }));
     };
@@ -239,7 +239,7 @@ async fn listener(mut req: Request, env: &Env, ping: bool) -> Result<Response> {
 }
 
 fn page(html: String) -> Result<Response> {
-    let res = Response::from_html(html)?;
+    let res = Response::from_html(html.replace("/*ui*/", include_str!("../web/ui.css")))?;
     res.headers().set("Content-Security-Policy", "default-src 'self'; script-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; style-src 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' blob: data:; frame-ancestors 'none'")?;
     res.headers().set("Referrer-Policy", "no-referrer")?;
     res.headers().set("Cache-Control", "no-store")?;
@@ -287,13 +287,21 @@ async fn route(mut_req: Request, env: Env) -> Result<Response> {
     if method == Method::Get && path == "/docs" {
         return page(include_str!("../web/docs.html").into());
     }
+    if method == Method::Get && path == "/download/apk" {
+        // GitHub resolves "latest" itself, so a new release needs no redeploy
+        let repo = env.var("GITHUB_REPO").map(|v| v.to_string()).unwrap_or_default();
+        if repo.split('/').filter(|p| !p.is_empty()).count() != 2 {
+            return fail(404, "APK belum tersedia: GITHUB_REPO belum diisi di wrangler.toml");
+        }
+        return Response::redirect(Url::parse(&format!("https://github.com/{repo}/releases/latest/download/r3x-listener.apk"))?);
+    }
     if method == Method::Post && path == "/api/listener/notify" {
         return listener(mut_req, &env, false).await;
     }
     if method == Method::Post && path == "/api/listener/ping" {
         return listener(mut_req, &env, true).await;
     }
-    if path.starts_with("/api/auth/") || path.starts_with("/api/me") {
+    if path == "/api/listener/login" || path.starts_with("/api/auth/") || path.starts_with("/api/me") {
         return account::handle(mut_req, &env, &path, &origin).await;
     }
     if method == Method::Post && path == "/api/v1/invoices" {

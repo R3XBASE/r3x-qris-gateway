@@ -1,4 +1,4 @@
-<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dokumentasi R3X QRIS</title><style>:root{color-scheme:light dark}body{font:15px/1.55 system-ui,sans-serif;max-width:760px;margin:auto;padding:16px;overflow-wrap:anywhere}pre{overflow-x:auto;padding:12px;border:1px solid #8886;border-radius:8px;overflow-wrap:normal}table{border-collapse:collapse;display:block;overflow-x:auto}td,th{border:1px solid #8886;padding:6px 8px;text-align:left}</style><a href="/">Dashboard</a><h1>R3X QRIS Gateway</h1>
+<!doctype html><html lang="id"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dokumentasi R3X QRIS</title><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;800&family=Plus+Jakarta+Sans:wght@500;700&display=swap"><style>/*ui*/</style><main class="doc"><a href="/">Dashboard</a><h1>R3X QRIS Gateway</h1>
 <p>QRIS statis merchant diubah jadi QRIS dinamis bernominal unik. Lunas terdeteksi dari notifikasi aplikasi merchant.</p>
 <p>Alur: toko membuat invoice → pembeli scan di <code>pay_url</code> → HP meneruskan notifikasi → gateway menandai lunas → webhook ke toko.</p>
 <p>Halaman ini juga tersedia di <code>/docs</code>.</p>
@@ -6,8 +6,9 @@
 <ol>
 <li>Buka web gateway, isi email dan password, klik <strong>Daftar</strong>.</li>
 <li>Unggah foto QRIS statis merchant.</li>
-<li>Pasang aplikasi listener di HP yang ada aplikasi merchantnya: isi URL dan kunci perangkat dari dashboard, pilih aplikasi merchant, izinkan akses notifikasi, matikan optimasi baterai. Salin package ke dashboard, klik Simpan.</li>
+<li><a href="/download/apk">Download APK listener</a>, lalu pasang di HP yang ada aplikasi merchantnya, masuk dengan email dan password yang sama, pilih aplikasi merchant, izinkan akses notifikasi, dan matikan optimasi baterai.</li>
 </ol>
+<p>Build APK: isi variabel repo GitHub <code>QRIS_GATEWAY_URL</code> (atau env <code>GATEWAY_URL</code> untuk <code>build.sh</code>) dengan URL gateway agar aplikasi tidak menanyakan URL.</p>
 <p>Selesai. Tanpa coding: isi nominal di <strong>Buat link bayar</strong>, kirim link ke pembeli.
 Tes dulu dengan nominal kecil; notifikasi harus bertanda <code>COCOK</code>.</p>
 <p>Belum ada reset password dan verifikasi email, jadi simpan password baik-baik.
@@ -208,4 +209,4 @@ echo &quot;ok&quot;;
 # .dev.vars: AUTH_PEPPER=local-pepper-0000000000
 wrangler dev -c wrangler.toml --test-scheduled
 node e2e.mjs
-</code></pre></html>
+</code></pre></main></html>

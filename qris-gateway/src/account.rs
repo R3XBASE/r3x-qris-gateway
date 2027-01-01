@@ -74,7 +74,7 @@ pub async fn handle(mut req: Request, env: &Env, path: &str, origin: &str) -> Re
         return fail(403, "header X-R3X wajib");
     }
     let db = env.d1("DB")?;
-    if method == Method::Post && (path == "/api/auth/register" || path == "/api/auth/login") {
+    if method == Method::Post && (path == "/api/auth/register" || path == "/api/auth/login" || path == "/api/listener/login") {
         let Some(pepper) = secret(env, "AUTH_PEPPER") else { return fail(503, "AUTH_PEPPER belum diset") };
         let Ok(input) = req.json::<Login>().await else { return fail(400, "JSON tidak valid") };
         let email = input.email.trim().to_lowercase();
@@ -108,6 +108,10 @@ pub async fn handle(mut req: Request, env: &Env, path: &str, origin: &str) -> Re
         let user = db.prepare("SELECT id,salt,pass_hash FROM users WHERE email=?1").bind(&[s(&email)])?.first::<User>(None).await?;
         return match user {
             Some(u) if core::verify(&pepper, &format!("{}{}", u.salt, input.key), &u.pass_hash) => {
+                if path == "/api/listener/login" {
+                    let device = db.prepare("SELECT device_secret FROM users WHERE id=?1").bind(&[s(&u.id)])?.first::<String>(Some("device_secret")).await?;
+                    return Response::from_json(&json!({ "ok": true, "device": device }));
+                }
                 start_session(&db, &u.id, json!({})).await
             }
             _ => fail(401, "email atau password salah"),

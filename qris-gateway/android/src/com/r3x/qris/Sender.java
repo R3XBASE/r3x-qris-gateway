@@ -27,6 +27,35 @@ final class Sender {
         return out.toString();
     }
 
+    /** Same PBKDF2 parameters as the web dashboard. Call on IO only. */
+    static void login(Context c, String base, String email, String password) throws Exception {
+        if (!base.startsWith("https://")) throw new IllegalStateException("URL gateway harus https");
+        if (email.isEmpty() || password.length() < 8) throw new IllegalStateException("Isi email dan password (minimal 8 karakter)");
+        javax.crypto.spec.PBEKeySpec spec = new javax.crypto.spec.PBEKeySpec(password.toCharArray(), ("r3xqris:" + email).getBytes(StandardCharsets.UTF_8), 600000, 256);
+        String key = hex(javax.crypto.SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded());
+        HttpURLConnection h = (HttpURLConnection) new URL(base + "/api/listener/login").openConnection();
+        try {
+            h.setConnectTimeout(15000);
+            h.setReadTimeout(15000);
+            h.setInstanceFollowRedirects(false);
+            h.setRequestMethod("POST");
+            h.setDoOutput(true);
+            h.setRequestProperty("Content-Type", "application/json");
+            h.setRequestProperty("X-R3X", "1");
+            try (OutputStream o = h.getOutputStream()) {
+                o.write(new JSONObject().put("email", email).put("key", key).toString().getBytes(StandardCharsets.UTF_8));
+            }
+            int code = h.getResponseCode();
+            java.io.InputStream in = code < 400 ? h.getInputStream() : h.getErrorStream();
+            String body = in == null ? "" : new java.util.Scanner(in, "UTF-8").useDelimiter("\\A").next();
+            if (code != 200) throw new IllegalStateException(new JSONObject(body).optString("error", "HTTP " + code));
+            prefs(c).edit().putString("url", base).putString("email", email)
+                .putString("secret", new JSONObject(body).getString("device")).remove("queue").putLong("ping", 0).commit();
+        } finally {
+            h.disconnect();
+        }
+    }
+
     static int post(Context c, String path, String body) throws Exception {
         String base = prefs(c).getString("url", "");
         String secret = prefs(c).getString("secret", "");

@@ -4,6 +4,10 @@ on:
     branches: [main]
     paths: ["qris-gateway/android/**", ".github/workflows/build-apk.yml"]
   workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: qris-apk-release
 jobs:
   apk:
     runs-on: ubuntu-24.04
@@ -22,10 +26,32 @@ jobs:
           else
             echo "::warning::QRIS_KEYSTORE_B64 kosong, pakai kunci sementara. Update APK berikutnya harus uninstall dulu."
           fi
+      - name: Set version
+        run: |
+          sed -i "s/versionCode=\"[0-9]*\"/versionCode=\"$((100 + GITHUB_RUN_NUMBER))\"/; s/versionName=\"[^\"]*\"/versionName=\"2.${GITHUB_RUN_NUMBER}\"/" qris-gateway/android/AndroidManifest.xml
       - name: Build APK
+        env:
+          GATEWAY_URL: ${{ vars.QRIS_GATEWAY_URL }}
         run: sh qris-gateway/android/build.sh
       - uses: actions/upload-artifact@v4
         with:
           name: r3x-listener
           path: qris-gateway/android/out/r3x-listener.apk
           if-no-files-found: error
+      - name: Publish release
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HAS_KEY: ${{ secrets.QRIS_KEYSTORE_B64 != '' }}
+        run: |
+          if [ "$HAS_KEY" != "true" ]; then
+            echo "::error::Release dibatalkan: secret QRIS_KEYSTORE_B64 kosong."
+            exit 1
+          fi
+          TAG="listener-v2.${GITHUB_RUN_NUMBER}"
+          APK=qris-gateway/android/out/r3x-listener.apk
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --clobber
+          else
+            gh release create "$TAG" "$APK" --target "$GITHUB_SHA" --title "R3X QRIS Listener 2.${GITHUB_RUN_NUMBER}" --generate-notes --latest
+          fi

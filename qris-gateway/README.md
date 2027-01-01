@@ -10,7 +10,9 @@ Halaman ini juga tersedia di `/docs`.
 
 1. Buka web gateway, isi email dan password, klik **Daftar**.
 2. Unggah foto QRIS statis merchant.
-3. Pasang aplikasi listener di HP yang ada aplikasi merchantnya: isi URL dan kunci perangkat dari dashboard, pilih aplikasi merchant, izinkan akses notifikasi, matikan optimasi baterai. Salin package ke dashboard, klik Simpan.
+3. [Download APK listener](/download/apk), lalu pasang di HP yang ada aplikasi merchantnya, masuk dengan email dan password yang sama, pilih aplikasi merchant, izinkan akses notifikasi, dan matikan optimasi baterai.
+
+Build APK: isi variabel repo GitHub `QRIS_GATEWAY_URL` (atau env `GATEWAY_URL` untuk `build.sh`) dengan URL gateway agar aplikasi tidak menanyakan URL.
 
 Selesai. Tanpa coding: isi nominal di **Buat link bayar**, kirim link ke pembeli.
 Tes dulu dengan nominal kecil; notifikasi harus bertanda `COCOK`.

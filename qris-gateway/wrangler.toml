@@ -1,5 +1,6 @@
 name = "r3x-qris"
 main = "build/index.js"
+keep_vars = true
 compatibility_date = "2026-12-01"
 compatibility_flags = ["global_fetch_strictly_public"]
 
@@ -8,9 +9,11 @@ command = "sh cf-build.sh"
 
 [[d1_databases]]
 binding = "DB"
-database_name = "r3x-qris"
-database_id = "4615f89e-f2ea-4557-b68a-f893d50c77d4"
 migrations_dir = "migrations"
 
 [triggers]
 crons = ["* * * * *"]
+
+[vars]
+# pemilik/nama-repo GitHub (harus publik) untuk tombol download APK
+GITHUB_REPO = "R3XBASE/r3x-qris-gateway"
